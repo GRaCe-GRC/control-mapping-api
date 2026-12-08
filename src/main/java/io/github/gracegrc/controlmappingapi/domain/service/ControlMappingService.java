@@ -10,7 +10,7 @@ public interface ControlMappingService {
 
 	UUID create(ControlMappingRequestDto request);
 
-	List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId);
+	List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId, String status);
 
 	ControlMappingResponseDto findById(UUID id);
 

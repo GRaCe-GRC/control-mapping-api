@@ -5,6 +5,7 @@ import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReque
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ControlMappingEntity;
+import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingAlreadyExistsException;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingNotFoundException;
 import io.github.gracegrc.controlmappingapi.domain.repository.ControlMappingRepository;
@@ -27,7 +28,8 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 
 	@Override
 	public UUID create(ControlMappingRequestDto request) {
-		ControlMappingEntity mapping = ControlMappingMapper.toEntity(request, Instant.now());
+		String status = request.status() != null ? request.status() : ReviewStatus.APPROVED;
+		ControlMappingEntity mapping = ControlMappingMapper.toEntity(request, status, Instant.now());
 		try {
 			return controlMappingRepository.save(mapping).id();
 		}
@@ -38,7 +40,7 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 
 	@Override
 	@Transactional(readOnly = true)
-	public List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId) {
+	public List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId, String status) {
 		boolean byRequirements = requirementIds != null && !requirementIds.isEmpty();
 		List<ControlMappingEntity> mappings;
 		if (byRequirements && controlId != null) {
@@ -53,7 +55,10 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 		else {
 			mappings = controlMappingRepository.findAll();
 		}
-		return mappings.stream().map(ControlMappingMapper::toResponseDto).toList();
+		return mappings.stream()
+			.filter(mapping -> status == null || status.equals(mapping.status()))
+			.map(ControlMappingMapper::toResponseDto)
+			.toList();
 	}
 
 	@Override

@@ -36,7 +36,7 @@ class ControlMappingApiControllerTest {
 	private static final UUID CONTROL_ID = UUID.fromString("7c3d2e1f-0a9b-4c8d-8e7f-6a5b4c3d2e1f");
 
 	private static final ControlMappingResponseDto MAPPING = new ControlMappingResponseDto(ID, REQUIREMENT_ID,
-			CONTROL_ID, "Covers it.", Instant.parse("2026-10-01T10:15:30Z"), "admin-console");
+			CONTROL_ID, "Covers it.", "APPROVED", Instant.parse("2026-10-01T10:15:30Z"), "admin-console");
 
 	@Autowired
 	private MockMvcTester mvc;
@@ -47,7 +47,7 @@ class ControlMappingApiControllerTest {
 	@Test
 	void postCreatesTheMappingAndReturnsAnEmptyBody() {
 		given(controlMappingService
-			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, "Covers it.", "admin-console")))
+			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, "Covers it.", null, "admin-console")))
 			.willReturn(ID);
 
 		assertThat(mvc.post()
@@ -59,6 +59,34 @@ class ControlMappingApiControllerTest {
 			.hasHeader("Location", "http://localhost/api/v1/control-mappings/" + ID)
 			.body()
 			.isEmpty();
+	}
+
+	@Test
+	void postPassesTheGivenStatusToTheService() {
+		given(controlMappingService
+			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, null, "PENDING", "ai-mapper")))
+			.willReturn(ID);
+
+		assertThat(mvc.post()
+			.uri("/api/v1/control-mappings")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"requirementId\":\"" + REQUIREMENT_ID + "\",\"controlId\":\"" + CONTROL_ID
+					+ "\",\"status\":\"PENDING\",\"createdBy\":\"ai-mapper\"}"))
+			.hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	void postWithAnUnknownStatusReturnsBadRequestWithTheErrors() {
+		assertThat(mvc.post()
+			.uri("/api/v1/control-mappings")
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"requirementId\":\"" + REQUIREMENT_ID + "\",\"controlId\":\"" + CONTROL_ID
+					+ "\",\"status\":\"approved\",\"createdBy\":\"admin-console\"}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isLenientlyEqualTo(
+					"{\"status\":400,\"errors\":{\"status\":\"must be one of PENDING, APPROVED, REJECTED\"}}");
+		then(controlMappingService).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -92,7 +120,7 @@ class ControlMappingApiControllerTest {
 
 	@Test
 	void getReturnsTheList() {
-		given(controlMappingService.findAll(null, null)).willReturn(List.of(MAPPING));
+		given(controlMappingService.findAll(null, null, null)).willReturn(List.of(MAPPING));
 
 		assertThat(mvc.get().uri("/api/v1/control-mappings")).hasStatusOk()
 			.bodyJson()
@@ -101,7 +129,7 @@ class ControlMappingApiControllerTest {
 
 	@Test
 	void getWithRepeatedRequirementIdsPassesEveryIdToTheService() {
-		given(controlMappingService.findAll(List.of(REQUIREMENT_ID, OTHER_REQUIREMENT_ID), null))
+		given(controlMappingService.findAll(List.of(REQUIREMENT_ID, OTHER_REQUIREMENT_ID), null, null))
 			.willReturn(List.of(MAPPING));
 
 		assertThat(mvc.get()
@@ -113,13 +141,31 @@ class ControlMappingApiControllerTest {
 
 	@Test
 	void getWithRequirementIdAndControlIdPassesBothToTheService() {
-		given(controlMappingService.findAll(List.of(REQUIREMENT_ID), CONTROL_ID)).willReturn(List.of());
+		given(controlMappingService.findAll(List.of(REQUIREMENT_ID), CONTROL_ID, null)).willReturn(List.of());
 
 		assertThat(mvc.get()
 			.uri("/api/v1/control-mappings?requirementId={r}&controlId={c}", REQUIREMENT_ID, CONTROL_ID))
 			.hasStatusOk()
 			.bodyJson()
 			.isLenientlyEqualTo("[]");
+	}
+
+	@Test
+	void getWithStatusAndControlIdPassesBothToTheService() {
+		given(controlMappingService.findAll(null, CONTROL_ID, "PENDING")).willReturn(List.of());
+
+		assertThat(mvc.get().uri("/api/v1/control-mappings?controlId={c}&status=PENDING", CONTROL_ID)).hasStatusOk()
+			.bodyJson()
+			.isLenientlyEqualTo("[]");
+	}
+
+	@Test
+	void getWithAnUnknownStatusReturnsBadRequestWithTheErrors() {
+		assertThat(mvc.get().uri("/api/v1/control-mappings?status=DRAFT")).hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isLenientlyEqualTo(
+					"{\"status\":400,\"errors\":{\"status\":\"must be one of PENDING, APPROVED, REJECTED\"}}");
+		then(controlMappingService).shouldHaveNoInteractions();
 	}
 
 	@Test
@@ -135,7 +181,7 @@ class ControlMappingApiControllerTest {
 		assertThat(mvc.get().uri("/api/v1/control-mappings/{id}", ID)).hasStatusOk()
 			.bodyJson()
 			.isLenientlyEqualTo("{\"id\":\"" + ID + "\",\"requirementId\":\"" + REQUIREMENT_ID
-					+ "\",\"rationale\":\"Covers it.\"}");
+					+ "\",\"rationale\":\"Covers it.\",\"status\":\"APPROVED\"}");
 	}
 
 	@Test
@@ -156,7 +202,7 @@ class ControlMappingApiControllerTest {
 	@Test
 	void putUpdatesTheRationale() {
 		ControlMappingResponseDto updated = new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID,
-				"Covers quarterly reviews.", MAPPING.createdAt(), "admin-console");
+				"Covers quarterly reviews.", "APPROVED", MAPPING.createdAt(), "admin-console");
 		given(controlMappingService.update(ID, new ControlMappingUpdateRequestDto("Covers quarterly reviews.")))
 			.willReturn(updated);
 
@@ -166,7 +212,21 @@ class ControlMappingApiControllerTest {
 			.content("{\"rationale\":\"Covers quarterly reviews.\"}"))
 			.hasStatusOk()
 			.bodyJson()
-			.isLenientlyEqualTo("{\"id\":\"" + ID + "\",\"rationale\":\"Covers quarterly reviews.\"}");
+			.isLenientlyEqualTo(
+					"{\"id\":\"" + ID + "\",\"rationale\":\"Covers quarterly reviews.\",\"status\":\"APPROVED\"}");
+	}
+
+	@Test
+	void putIgnoresAStatusInTheBody() {
+		given(controlMappingService.update(ID, new ControlMappingUpdateRequestDto("Covers it."))).willReturn(MAPPING);
+
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"rationale\":\"Covers it.\",\"status\":\"REJECTED\"}"))
+			.hasStatusOk()
+			.bodyJson()
+			.isLenientlyEqualTo("{\"id\":\"" + ID + "\",\"status\":\"APPROVED\"}");
 	}
 
 	@Test
