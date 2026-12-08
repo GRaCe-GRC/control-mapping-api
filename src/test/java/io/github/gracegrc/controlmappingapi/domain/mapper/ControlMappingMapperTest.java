@@ -21,37 +21,37 @@ class ControlMappingMapperTest {
 	private static final Instant CREATED_AT = Instant.parse("2026-10-01T10:15:30Z");
 
 	@Test
-	void toEntityFromRequestHasNoIdAndUsesTheGivenCreatedAt() {
+	void toEntityFromRequestHasNoIdAndUsesTheGivenStatusAndCreatedAt() {
 		ControlMappingRequestDto request = new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", "admin-console");
+				"Covers account reviews.", "PENDING", "admin-console");
 
-		ControlMappingEntity entity = ControlMappingMapper.toEntity(request, CREATED_AT);
+		ControlMappingEntity entity = ControlMappingMapper.toEntity(request, "PENDING", CREATED_AT);
 
 		assertThat(entity).isEqualTo(new ControlMappingEntity(null, REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", CREATED_AT, "admin-console"));
+				"Covers account reviews.", "PENDING", CREATED_AT, "admin-console"));
 	}
 
 	@Test
-	void toEntityFromUpdateChangesOnlyTheRationale() {
-		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, null, CREATED_AT,
-				"admin-console");
+	void toEntityFromUpdateChangesOnlyTheRationaleAndKeepsTheStatus() {
+		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, null, "REJECTED",
+				CREATED_AT, "admin-console");
 
 		ControlMappingEntity entity = ControlMappingMapper.toEntity(existing,
 				new ControlMappingUpdateRequestDto("Covers account reviews."));
 
 		assertThat(entity).isEqualTo(new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", CREATED_AT, "admin-console"));
+				"Covers account reviews.", "REJECTED", CREATED_AT, "admin-console"));
 	}
 
 	@Test
 	void toResponseDtoCopiesEveryField() {
-		ControlMappingEntity entity = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
+		ControlMappingEntity entity = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.", "PENDING",
 				CREATED_AT, "admin-console");
 
 		ControlMappingResponseDto response = ControlMappingMapper.toResponseDto(entity);
 
 		assertThat(response).isEqualTo(new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
-				CREATED_AT, "admin-console"));
+				"PENDING", CREATED_AT, "admin-console"));
 	}
 
 }

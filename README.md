@@ -33,20 +33,27 @@ only: there are no foreign keys across schemas, and this API does not check that
 
 | Method and path | Body | Response |
 |---|---|---|
-| `POST /api/v1/control-mappings` | `requirementId`, `controlId`, `rationale` (optional), `createdBy` | `201`, empty body, `Location` header with the new mapping's URL |
-| `GET /api/v1/control-mappings` | | `200` with the list of mappings; `?requirementId=<id>` (repeatable, for several requirements at once) and `?controlId=<id>` filter it, and can be combined |
+| `POST /api/v1/control-mappings` | `requirementId`, `controlId`, `rationale` (optional), `status` (optional, default `APPROVED`), `createdBy` | `201`, empty body, `Location` header with the new mapping's URL |
+| `GET /api/v1/control-mappings` | | `200` with the list of mappings; `?requirementId=<id>` (repeatable, for several requirements at once), `?controlId=<id>` and `?status=<status>` filter it, and can be combined |
 | `GET /api/v1/control-mappings/{id}` | | `200` with the mapping |
-| `PUT /api/v1/control-mappings/{id}` | `rationale` | `200` with the mapping (only `rationale` changes) |
+| `PUT /api/v1/control-mappings/{id}` | `rationale` | `200` with the mapping (only `rationale` changes; `status` is kept) |
 | `DELETE /api/v1/control-mappings/{id}` | | `204` |
 
+Every mapping has a review `status`: `PENDING`, `APPROVED` or `REJECTED`. A `POST` without
+`status` creates an `APPROVED` mapping (one entered by hand); a proposed mapping is created as
+`PENDING`. `PUT` never changes the status (a `status` in its body is ignored): the review workflow
+will change it through its own endpoint. Mappings created before the column existed are `APPROVED`.
+
 Errors use RFC 9457 problem details: `400` for invalid input (with an `errors` field per
-property), `404` for an unknown id, `409` when the requirement is already mapped to the control.
+property, also for an unknown `status` in the body or in `?status=`), `404` for an unknown id,
+`409` when the requirement is already mapped to the control.
 
 ```bash
 curl -s -H 'Content-Type: application/json' \
   -d '{"requirementId":"<requirement id>","controlId":"<control id>","createdBy":"me"}' \
   http://localhost:8080/api/v1/control-mappings
 curl -s 'http://localhost:8080/api/v1/control-mappings?requirementId=<id 1>&requirementId=<id 2>'
+curl -s 'http://localhost:8080/api/v1/control-mappings?status=PENDING'
 ```
 
 ## Database
@@ -65,7 +72,7 @@ The defaults match the sandbox and are for local use only. The app uses only the
 
 | Table | Migration |
 |---|---|
-| `control_mappings` | `V1__create_control_mappings.sql` |
+| `control_mappings` | `V1__create_control_mappings.sql`, `V2__add_status_to_control_mappings.sql` (`status`) |
 
 ## Test and build
 ```bash

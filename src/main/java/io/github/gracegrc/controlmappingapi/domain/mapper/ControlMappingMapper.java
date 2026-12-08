@@ -11,19 +11,19 @@ public final class ControlMappingMapper {
 	private ControlMappingMapper() {
 	}
 
-	public static ControlMappingEntity toEntity(ControlMappingRequestDto request, Instant createdAt) {
+	public static ControlMappingEntity toEntity(ControlMappingRequestDto request, String status, Instant createdAt) {
 		return new ControlMappingEntity(null, request.requirementId(), request.controlId(), request.rationale(),
-				createdAt, request.createdBy());
+				status, createdAt, request.createdBy());
 	}
 
 	public static ControlMappingEntity toEntity(ControlMappingEntity existing, ControlMappingUpdateRequestDto request) {
 		return new ControlMappingEntity(existing.id(), existing.requirementId(), existing.controlId(),
-				request.rationale(), existing.createdAt(), existing.createdBy());
+				request.rationale(), existing.status(), existing.createdAt(), existing.createdBy());
 	}
 
 	public static ControlMappingResponseDto toResponseDto(ControlMappingEntity entity) {
 		return new ControlMappingResponseDto(entity.id(), entity.requirementId(), entity.controlId(),
-				entity.rationale(), entity.createdAt(), entity.createdBy());
+				entity.rationale(), entity.status(), entity.createdAt(), entity.createdBy());
 	}
 
 }

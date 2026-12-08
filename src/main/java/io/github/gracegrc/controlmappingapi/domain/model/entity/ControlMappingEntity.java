@@ -12,6 +12,7 @@ public record ControlMappingEntity(
 		UUID requirementId,
 		UUID controlId,
 		String rationale,
+		String status,
 		@InsertOnlyProperty Instant createdAt,
 		@InsertOnlyProperty String createdBy) {
 }

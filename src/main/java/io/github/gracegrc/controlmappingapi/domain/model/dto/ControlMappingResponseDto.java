@@ -8,6 +8,7 @@ public record ControlMappingResponseDto(
 		UUID requirementId,
 		UUID controlId,
 		String rationale,
+		String status,
 		Instant createdAt,
 		String createdBy) {
 }
