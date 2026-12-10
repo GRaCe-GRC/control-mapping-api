@@ -2,11 +2,11 @@ package io.github.gracegrc.controlmappingapi.domain.controller;
 
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
+import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReviewRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import io.github.gracegrc.controlmappingapi.domain.service.ControlMappingService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Pattern;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -44,8 +44,7 @@ public class ControlMappingApiController {
 	@GetMapping
 	public List<ControlMappingResponseDto> findAll(@RequestParam(required = false) List<UUID> requirementId,
 			@RequestParam(required = false) UUID controlId,
-			@RequestParam(required = false) @Pattern(regexp = ReviewStatus.PATTERN,
-					message = ReviewStatus.MESSAGE) String status) {
+			@RequestParam(required = false) ReviewStatus status) {
 		return controlMappingService.findAll(requirementId, controlId, status);
 	}
 
@@ -58,6 +57,12 @@ public class ControlMappingApiController {
 	public ControlMappingResponseDto update(@PathVariable UUID id,
 			@Valid @RequestBody ControlMappingUpdateRequestDto request) {
 		return controlMappingService.update(id, request);
+	}
+
+	@PutMapping("/{id}/review")
+	public ControlMappingResponseDto review(@PathVariable UUID id,
+			@Valid @RequestBody ControlMappingReviewRequestDto request) {
+		return controlMappingService.review(id, request);
 	}
 
 	@DeleteMapping("/{id}")

@@ -1,5 +1,6 @@
 package io.github.gracegrc.controlmappingapi.domain.model.dto;
 
+import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -8,7 +9,10 @@ public record ControlMappingResponseDto(
 		UUID requirementId,
 		UUID controlId,
 		String rationale,
-		String status,
+		ReviewStatus status,
 		Instant createdAt,
-		String createdBy) {
+		String createdBy,
+		String reviewedBy,
+		Instant reviewedAt,
+		String reviewComment) {
 }

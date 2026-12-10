@@ -2,7 +2,7 @@
 
 Inner API for control mappings (Controls database).
 
-> **Status:** CRUD for control mappings in the `control_mappings` schema of the `controls` database.
+> **Status:** CRUD and expert review for control mappings in the `control_mappings` schema of the `controls` database.
 
 ## Stack
 - Java (latest LTS at setup), Spring Boot (latest stable at setup)
@@ -36,17 +36,27 @@ only: there are no foreign keys across schemas, and this API does not check that
 | `POST /api/v1/control-mappings` | `requirementId`, `controlId`, `rationale` (optional), `status` (optional, default `APPROVED`), `createdBy` | `201`, empty body, `Location` header with the new mapping's URL |
 | `GET /api/v1/control-mappings` | | `200` with the list of mappings; `?requirementId=<id>` (repeatable, for several requirements at once), `?controlId=<id>` and `?status=<status>` filter it, and can be combined |
 | `GET /api/v1/control-mappings/{id}` | | `200` with the mapping |
-| `PUT /api/v1/control-mappings/{id}` | `rationale` | `200` with the mapping (only `rationale` changes; `status` is kept) |
+| `PUT /api/v1/control-mappings/{id}` | `rationale` | `200` with the mapping (only `rationale` changes; `status` and the review fields are kept) |
+| `PUT /api/v1/control-mappings/{id}/review` | `status`, `reviewedBy`, `comment` (optional, up to 2000 characters) | `200` with the reviewed mapping |
 | `DELETE /api/v1/control-mappings/{id}` | | `204` |
 
 Every mapping has a review `status`: `PENDING`, `APPROVED` or `REJECTED`. A `POST` without
 `status` creates an `APPROVED` mapping (one entered by hand); a proposed mapping is created as
-`PENDING`. `PUT` never changes the status (a `status` in its body is ignored): the review workflow
-will change it through its own endpoint. Mappings created before the column existed are `APPROVED`.
+`PENDING`. Mappings created before the column existed are `APPROVED`.
+
+Only the review endpoint changes the status. Any status can change to any other one: approve,
+reject, or send back to `PENDING` (reopen). Each review sets `reviewedBy`, `reviewedAt` (now) and
+`reviewComment`, overwriting the previous review, so they describe the latest decision; they are
+`null` until the first review. Every mapping in a response carries `status`, `reviewedBy`,
+`reviewedAt` and `reviewComment`. `PUT` never changes any of them (a `status` in its body is
+ignored). The review is saved like an edit (the repository's `save`), and an edit keeps the status
+and the review fields as they are. This API only knows the requirement and control ids: the rule that an approved mapping
+needs an approved requirement and control is checked by the admin console service.
 
 Errors use RFC 9457 problem details: `400` for invalid input (with an `errors` field per
 property, also for an unknown `status` in the body or in `?status=`), `404` for an unknown id,
-`409` when the requirement is already mapped to the control.
+`409` when the requirement is already mapped to the control, or when a review would not change the
+status ("Control mapping {id} is already APPROVED.").
 
 ```bash
 curl -s -H 'Content-Type: application/json' \
@@ -54,6 +64,9 @@ curl -s -H 'Content-Type: application/json' \
   http://localhost:8080/api/v1/control-mappings
 curl -s 'http://localhost:8080/api/v1/control-mappings?requirementId=<id 1>&requirementId=<id 2>'
 curl -s 'http://localhost:8080/api/v1/control-mappings?status=PENDING'
+curl -s -X PUT -H 'Content-Type: application/json' \
+  -d '{"status":"APPROVED","reviewedBy":"me","comment":"Covers the requirement."}' \
+  http://localhost:8080/api/v1/control-mappings/<id>/review
 ```
 
 ## Database
@@ -72,7 +85,7 @@ The defaults match the sandbox and are for local use only. The app uses only the
 
 | Table | Migration |
 |---|---|
-| `control_mappings` | `V1__create_control_mappings.sql`, `V2__add_status_to_control_mappings.sql` (`status`) |
+| `control_mappings` | `V1__create_control_mappings.sql`, `V2__add_status_to_control_mappings.sql` (`status`), `V3__add_review_fields_to_control_mappings.sql` (`reviewed_by`, `reviewed_at`, `review_comment`) |
 
 ## Test and build
 ```bash

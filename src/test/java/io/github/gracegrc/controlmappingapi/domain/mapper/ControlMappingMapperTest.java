@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
+import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReviewRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ControlMappingEntity;
+import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -23,35 +25,62 @@ class ControlMappingMapperTest {
 	@Test
 	void toEntityFromRequestHasNoIdAndUsesTheGivenStatusAndCreatedAt() {
 		ControlMappingRequestDto request = new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", "PENDING", "admin-console");
+				"Covers account reviews.", ReviewStatus.PENDING, "admin-console");
 
-		ControlMappingEntity entity = ControlMappingMapper.toEntity(request, "PENDING", CREATED_AT);
+		ControlMappingEntity entity = ControlMappingMapper.toEntity(request, ReviewStatus.PENDING, CREATED_AT);
 
 		assertThat(entity).isEqualTo(new ControlMappingEntity(null, REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", "PENDING", CREATED_AT, "admin-console"));
+				"Covers account reviews.", ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null));
 	}
 
 	@Test
 	void toEntityFromUpdateChangesOnlyTheRationaleAndKeepsTheStatus() {
-		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, null, "REJECTED",
-				CREATED_AT, "admin-console");
+		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, null,
+				ReviewStatus.REJECTED, CREATED_AT, "admin-console", null, null, null);
 
 		ControlMappingEntity entity = ControlMappingMapper.toEntity(existing,
 				new ControlMappingUpdateRequestDto("Covers account reviews."));
 
 		assertThat(entity).isEqualTo(new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID,
-				"Covers account reviews.", "REJECTED", CREATED_AT, "admin-console"));
+				"Covers account reviews.", ReviewStatus.REJECTED, CREATED_AT, "admin-console", null, null, null));
 	}
 
 	@Test
 	void toResponseDtoCopiesEveryField() {
-		ControlMappingEntity entity = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.", "PENDING",
-				CREATED_AT, "admin-console");
+		ControlMappingEntity entity = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
+				ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null);
 
 		ControlMappingResponseDto response = ControlMappingMapper.toResponseDto(entity);
 
 		assertThat(response).isEqualTo(new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
-				"PENDING", CREATED_AT, "admin-console"));
+				ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null));
+	}
+
+	@Test
+	void toEntityFromUpdateKeepsTheReviewFields() {
+		Instant reviewedAt = Instant.parse("2026-12-10T09:00:00Z");
+		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, null,
+				ReviewStatus.APPROVED, CREATED_AT, "admin-console", "expert", reviewedAt, "Looks right.");
+
+		ControlMappingEntity entity = ControlMappingMapper.toEntity(existing,
+				new ControlMappingUpdateRequestDto("Covers account reviews."));
+
+		assertThat(entity).isEqualTo(new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID,
+				"Covers account reviews.", ReviewStatus.APPROVED, CREATED_AT, "admin-console", "expert", reviewedAt,
+				"Looks right."));
+	}
+
+	@Test
+	void toEntityFromReviewSetsTheStatusAndReviewFieldsAndKeepsTheRest() {
+		Instant reviewedAt = Instant.parse("2026-12-10T09:00:00Z");
+		ControlMappingEntity existing = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
+				ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null);
+
+		ControlMappingEntity entity = ControlMappingMapper.toEntity(existing,
+				new ControlMappingReviewRequestDto(ReviewStatus.APPROVED, "expert", "Looks right."), reviewedAt);
+
+		assertThat(entity).isEqualTo(new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.",
+				ReviewStatus.APPROVED, CREATED_AT, "admin-console", "expert", reviewedAt, "Looks right."));
 	}
 
 }
