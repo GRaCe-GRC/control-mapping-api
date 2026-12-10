@@ -12,7 +12,10 @@ public record ControlMappingEntity(
 		UUID requirementId,
 		UUID controlId,
 		String rationale,
-		String status,
+		ReviewStatus status,
 		@InsertOnlyProperty Instant createdAt,
-		@InsertOnlyProperty String createdBy) {
+		@InsertOnlyProperty String createdBy,
+		String reviewedBy,
+		Instant reviewedAt,
+		String reviewComment) {
 }

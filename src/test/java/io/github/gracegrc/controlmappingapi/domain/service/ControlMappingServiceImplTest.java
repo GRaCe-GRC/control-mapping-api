@@ -9,10 +9,13 @@ import static org.mockito.Mockito.never;
 
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
+import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReviewRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ControlMappingEntity;
+import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingAlreadyExistsException;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingNotFoundException;
+import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingStatusUnchangedException;
 import io.github.gracegrc.controlmappingapi.domain.repository.ControlMappingRepository;
 import java.time.Instant;
 import java.util.List;
@@ -41,10 +44,10 @@ class ControlMappingServiceImplTest {
 	private static final Instant CREATED_AT = Instant.parse("2026-10-01T10:15:30Z");
 
 	private static final ControlMappingEntity EXISTING = new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID,
-			"Covers it.", "APPROVED", CREATED_AT, "admin-console");
+			"Covers it.", ReviewStatus.APPROVED, CREATED_AT, "admin-console", null, null, null);
 
 	private static final ControlMappingEntity OTHER = new ControlMappingEntity(UUID.randomUUID(), OTHER_REQUIREMENT_ID,
-			CONTROL_ID, null, "APPROVED", CREATED_AT, "admin-console");
+			CONTROL_ID, null, ReviewStatus.APPROVED, CREATED_AT, "admin-console", null, null, null);
 
 	@Mock
 	private ControlMappingRepository controlMappingRepository;
@@ -60,7 +63,7 @@ class ControlMappingServiceImplTest {
 		given(controlMappingRepository.save(any())).willAnswer(invocation -> {
 			ControlMappingEntity entity = invocation.getArgument(0);
 			return new ControlMappingEntity(ID, entity.requirementId(), entity.controlId(), entity.rationale(),
-					entity.status(), entity.createdAt(), entity.createdBy());
+					entity.status(), entity.createdAt(), entity.createdBy(), null, null, null);
 		});
 		Instant before = Instant.now();
 
@@ -71,7 +74,7 @@ class ControlMappingServiceImplTest {
 		assertThat(saved.getValue().id()).isNull();
 		assertThat(saved.getValue().requirementId()).isEqualTo(REQUIREMENT_ID);
 		assertThat(saved.getValue().controlId()).isEqualTo(CONTROL_ID);
-		assertThat(saved.getValue().status()).isEqualTo("APPROVED");
+		assertThat(saved.getValue().status()).isEqualTo(ReviewStatus.APPROVED);
 		assertThat(saved.getValue().createdAt()).isBetween(before, Instant.now());
 		assertThat(saved.getValue().createdBy()).isEqualTo("admin-console");
 		assertThat(id).isEqualTo(ID);
@@ -82,10 +85,11 @@ class ControlMappingServiceImplTest {
 		given(controlMappingRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
 
 		controlMappingService
-			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, null, "PENDING", "admin-console"));
+			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, null, ReviewStatus.PENDING,
+					"admin-console"));
 
 		then(controlMappingRepository).should().save(saved.capture());
-		assertThat(saved.getValue().status()).isEqualTo("PENDING");
+		assertThat(saved.getValue().status()).isEqualTo(ReviewStatus.PENDING);
 	}
 
 	@Test
@@ -147,10 +151,10 @@ class ControlMappingServiceImplTest {
 	@Test
 	void findAllWithStatusReturnsOnlyTheMappingsWithThatStatus() {
 		ControlMappingEntity pending = new ControlMappingEntity(UUID.randomUUID(), OTHER_REQUIREMENT_ID, CONTROL_ID,
-				null, "PENDING", CREATED_AT, "admin-console");
+				null, ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null);
 		given(controlMappingRepository.findAll()).willReturn(List.of(EXISTING, pending));
 
-		assertThat(controlMappingService.findAll(null, null, "PENDING"))
+		assertThat(controlMappingService.findAll(null, null, ReviewStatus.PENDING))
 			.extracting(ControlMappingResponseDto::requirementId)
 			.containsExactly(OTHER_REQUIREMENT_ID);
 	}
@@ -158,10 +162,11 @@ class ControlMappingServiceImplTest {
 	@Test
 	void findAllWithControlIdAndStatusCombinesTheFilters() {
 		ControlMappingEntity rejected = new ControlMappingEntity(UUID.randomUUID(), OTHER_REQUIREMENT_ID, CONTROL_ID,
-				null, "REJECTED", CREATED_AT, "admin-console");
+				null, ReviewStatus.REJECTED, CREATED_AT, "admin-console", null, null, null);
 		given(controlMappingRepository.findByControlId(CONTROL_ID)).willReturn(List.of(EXISTING, rejected));
 
-		assertThat(controlMappingService.findAll(null, CONTROL_ID, "APPROVED")).extracting(ControlMappingResponseDto::id)
+		assertThat(controlMappingService.findAll(null, CONTROL_ID, ReviewStatus.APPROVED))
+			.extracting(ControlMappingResponseDto::id)
 			.containsExactly(ID);
 		then(controlMappingRepository).should(never()).findAll();
 	}
@@ -171,7 +176,7 @@ class ControlMappingServiceImplTest {
 		given(controlMappingRepository.findById(ID)).willReturn(Optional.of(EXISTING));
 
 		assertThat(controlMappingService.findById(ID)).isEqualTo(new ControlMappingResponseDto(ID, REQUIREMENT_ID,
-				CONTROL_ID, "Covers it.", "APPROVED", CREATED_AT, "admin-console"));
+				CONTROL_ID, "Covers it.", ReviewStatus.APPROVED, CREATED_AT, "admin-console", null, null, null));
 	}
 
 	@Test
@@ -186,14 +191,14 @@ class ControlMappingServiceImplTest {
 	@Test
 	void updateChangesTheRationaleOnlyAndKeepsTheStatus() {
 		given(controlMappingRepository.findById(ID)).willReturn(Optional.of(new ControlMappingEntity(ID, REQUIREMENT_ID,
-				CONTROL_ID, "Covers it.", "PENDING", CREATED_AT, "admin-console")));
+				CONTROL_ID, "Covers it.", ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null)));
 		given(controlMappingRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
 
 		ControlMappingResponseDto response = controlMappingService.update(ID,
 				new ControlMappingUpdateRequestDto("Covers quarterly reviews."));
 
 		assertThat(response).isEqualTo(new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID,
-				"Covers quarterly reviews.", "PENDING", CREATED_AT, "admin-console"));
+				"Covers quarterly reviews.", ReviewStatus.PENDING, CREATED_AT, "admin-console", null, null, null));
 	}
 
 	@Test
@@ -220,6 +225,46 @@ class ControlMappingServiceImplTest {
 
 		assertThatThrownBy(() -> controlMappingService.delete(ID)).isInstanceOf(ControlMappingNotFoundException.class);
 		then(controlMappingRepository).should(never()).deleteById(any());
+	}
+
+	@Test
+	void reviewSavesTheStatusAndReviewFieldsWithTheCurrentTimeAndKeepsTheRest() {
+		given(controlMappingRepository.findById(ID)).willReturn(Optional.of(EXISTING));
+		given(controlMappingRepository.save(any())).willAnswer(invocation -> invocation.getArgument(0));
+		Instant before = Instant.now();
+
+		ControlMappingResponseDto response = controlMappingService.review(ID,
+				new ControlMappingReviewRequestDto(ReviewStatus.REJECTED, "expert", "Wrong control."));
+
+		then(controlMappingRepository).should().save(saved.capture());
+		assertThat(saved.getValue()).usingRecursiveComparison()
+			.ignoringFields("reviewedAt")
+			.isEqualTo(new ControlMappingEntity(ID, REQUIREMENT_ID, CONTROL_ID, "Covers it.", ReviewStatus.REJECTED,
+					CREATED_AT, "admin-console", "expert", null, "Wrong control."));
+		assertThat(saved.getValue().reviewedAt()).isBetween(before, Instant.now());
+		assertThat(response.status()).isEqualTo(ReviewStatus.REJECTED);
+		assertThat(response.reviewComment()).isEqualTo("Wrong control.");
+	}
+
+	@Test
+	void reviewToTheCurrentStatusThrowsUnchangedAndSavesNothing() {
+		given(controlMappingRepository.findById(ID)).willReturn(Optional.of(EXISTING));
+
+		assertThatThrownBy(() -> controlMappingService.review(ID,
+				new ControlMappingReviewRequestDto(ReviewStatus.APPROVED, "expert", null)))
+			.isInstanceOf(ControlMappingStatusUnchangedException.class)
+			.hasMessage("Control mapping " + ID + " is already APPROVED.");
+		then(controlMappingRepository).should(never()).save(any());
+	}
+
+	@Test
+	void reviewWithAnUnknownIdThrowsNotFoundAndSavesNothing() {
+		given(controlMappingRepository.findById(ID)).willReturn(Optional.empty());
+
+		assertThatThrownBy(() -> controlMappingService.review(ID,
+				new ControlMappingReviewRequestDto(ReviewStatus.REJECTED, "expert", null)))
+			.isInstanceOf(ControlMappingNotFoundException.class);
+		then(controlMappingRepository).should(never()).save(any());
 	}
 
 }

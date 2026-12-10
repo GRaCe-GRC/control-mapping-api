@@ -3,11 +3,13 @@ package io.github.gracegrc.controlmappingapi.domain.service;
 import io.github.gracegrc.controlmappingapi.domain.mapper.ControlMappingMapper;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
+import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReviewRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ControlMappingEntity;
 import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingAlreadyExistsException;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingNotFoundException;
+import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingStatusUnchangedException;
 import io.github.gracegrc.controlmappingapi.domain.repository.ControlMappingRepository;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +30,7 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 
 	@Override
 	public UUID create(ControlMappingRequestDto request) {
-		String status = request.status() != null ? request.status() : ReviewStatus.APPROVED;
+		ReviewStatus status = request.status() != null ? request.status() : ReviewStatus.APPROVED;
 		ControlMappingEntity mapping = ControlMappingMapper.toEntity(request, status, Instant.now());
 		try {
 			return controlMappingRepository.save(mapping).id();
@@ -40,7 +42,7 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 
 	@Override
 	@Transactional(readOnly = true)
-	public List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId, String status) {
+	public List<ControlMappingResponseDto> findAll(List<UUID> requirementIds, UUID controlId, ReviewStatus status) {
 		boolean byRequirements = requirementIds != null && !requirementIds.isEmpty();
 		List<ControlMappingEntity> mappings;
 		if (byRequirements && controlId != null) {
@@ -56,7 +58,7 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 			mappings = controlMappingRepository.findAll();
 		}
 		return mappings.stream()
-			.filter(mapping -> status == null || status.equals(mapping.status()))
+			.filter(mapping -> status == null || status == mapping.status())
 			.map(ControlMappingMapper::toResponseDto)
 			.toList();
 	}
@@ -70,6 +72,16 @@ public class ControlMappingServiceImpl implements ControlMappingService {
 	@Override
 	public ControlMappingResponseDto update(UUID id, ControlMappingUpdateRequestDto request) {
 		ControlMappingEntity mapping = ControlMappingMapper.toEntity(findEntity(id), request);
+		return ControlMappingMapper.toResponseDto(controlMappingRepository.save(mapping));
+	}
+
+	@Override
+	public ControlMappingResponseDto review(UUID id, ControlMappingReviewRequestDto request) {
+		ControlMappingEntity existing = findEntity(id);
+		if (existing.status() == request.status()) {
+			throw new ControlMappingStatusUnchangedException(id, request.status());
+		}
+		ControlMappingEntity mapping = ControlMappingMapper.toEntity(existing, request, Instant.now());
 		return ControlMappingMapper.toResponseDto(controlMappingRepository.save(mapping));
 	}
 

@@ -9,9 +9,12 @@ import static org.mockito.BDDMockito.willThrow;
 
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingResponseDto;
+import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingReviewRequestDto;
 import io.github.gracegrc.controlmappingapi.domain.model.dto.ControlMappingUpdateRequestDto;
+import io.github.gracegrc.controlmappingapi.domain.model.entity.ReviewStatus;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingAlreadyExistsException;
 import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingNotFoundException;
+import io.github.gracegrc.controlmappingapi.domain.model.exception.ControlMappingStatusUnchangedException;
 import io.github.gracegrc.controlmappingapi.domain.service.ControlMappingService;
 import java.time.Instant;
 import java.util.List;
@@ -36,7 +39,8 @@ class ControlMappingApiControllerTest {
 	private static final UUID CONTROL_ID = UUID.fromString("7c3d2e1f-0a9b-4c8d-8e7f-6a5b4c3d2e1f");
 
 	private static final ControlMappingResponseDto MAPPING = new ControlMappingResponseDto(ID, REQUIREMENT_ID,
-			CONTROL_ID, "Covers it.", "APPROVED", Instant.parse("2026-10-01T10:15:30Z"), "admin-console");
+			CONTROL_ID, "Covers it.", ReviewStatus.APPROVED, Instant.parse("2026-10-01T10:15:30Z"), "admin-console",
+			null, null, null);
 
 	@Autowired
 	private MockMvcTester mvc;
@@ -64,7 +68,7 @@ class ControlMappingApiControllerTest {
 	@Test
 	void postPassesTheGivenStatusToTheService() {
 		given(controlMappingService
-			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, null, "PENDING", "ai-mapper")))
+			.create(new ControlMappingRequestDto(REQUIREMENT_ID, CONTROL_ID, null, ReviewStatus.PENDING, "ai-mapper")))
 			.willReturn(ID);
 
 		assertThat(mvc.post()
@@ -152,7 +156,7 @@ class ControlMappingApiControllerTest {
 
 	@Test
 	void getWithStatusAndControlIdPassesBothToTheService() {
-		given(controlMappingService.findAll(null, CONTROL_ID, "PENDING")).willReturn(List.of());
+		given(controlMappingService.findAll(null, CONTROL_ID, ReviewStatus.PENDING)).willReturn(List.of());
 
 		assertThat(mvc.get().uri("/api/v1/control-mappings?controlId={c}&status=PENDING", CONTROL_ID)).hasStatusOk()
 			.bodyJson()
@@ -202,7 +206,8 @@ class ControlMappingApiControllerTest {
 	@Test
 	void putUpdatesTheRationale() {
 		ControlMappingResponseDto updated = new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID,
-				"Covers quarterly reviews.", "APPROVED", MAPPING.createdAt(), "admin-console");
+				"Covers quarterly reviews.", ReviewStatus.APPROVED, MAPPING.createdAt(), "admin-console", null, null,
+				null);
 		given(controlMappingService.update(ID, new ControlMappingUpdateRequestDto("Covers quarterly reviews.")))
 			.willReturn(updated);
 
@@ -251,6 +256,104 @@ class ControlMappingApiControllerTest {
 		willThrow(new ControlMappingNotFoundException(ID)).given(controlMappingService).delete(ID);
 
 		assertThat(mvc.delete().uri("/api/v1/control-mappings/{id}", ID)).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	void putReviewReturnsTheReviewedMapping() {
+		ControlMappingResponseDto reviewed = new ControlMappingResponseDto(ID, REQUIREMENT_ID, CONTROL_ID,
+				"Covers it.", ReviewStatus.REJECTED, MAPPING.createdAt(), "admin-console", "admin-console",
+				Instant.parse("2026-12-10T09:00:00Z"), "Wrong control.");
+		given(controlMappingService.review(ID,
+				new ControlMappingReviewRequestDto(ReviewStatus.REJECTED, "admin-console", "Wrong control.")))
+			.willReturn(reviewed);
+
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":\"REJECTED\",\"reviewedBy\":\"admin-console\",\"comment\":\"Wrong control.\"}"))
+			.hasStatusOk()
+			.bodyJson()
+			.isLenientlyEqualTo("{\"id\":\"" + ID + "\",\"status\":\"REJECTED\",\"reviewedBy\":\"admin-console\","
+					+ "\"reviewedAt\":\"2026-12-10T09:00:00Z\",\"reviewComment\":\"Wrong control.\"}");
+	}
+
+	@Test
+	void putReviewWithTheCurrentStatusReturnsConflict() {
+		given(controlMappingService.review(eq(ID), any()))
+			.willThrow(new ControlMappingStatusUnchangedException(ID, ReviewStatus.APPROVED));
+
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":\"APPROVED\",\"reviewedBy\":\"admin-console\"}"))
+			.hasStatus(HttpStatus.CONFLICT)
+			.bodyJson()
+			.isLenientlyEqualTo(
+					"{\"status\":409,\"detail\":\"Control mapping " + ID + " is already APPROVED.\"}");
+	}
+
+	@Test
+	void putReviewWithAnUnknownIdReturnsNotFound() {
+		given(controlMappingService.review(eq(ID), any())).willThrow(new ControlMappingNotFoundException(ID));
+
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":\"APPROVED\",\"reviewedBy\":\"admin-console\"}"))
+			.hasStatus(HttpStatus.NOT_FOUND)
+			.bodyJson()
+			.isLenientlyEqualTo("{\"status\":404,\"detail\":\"Control mapping " + ID + " not found\"}");
+	}
+
+	@Test
+	void putReviewWithAnUnknownStatusReturnsBadRequestWithTheErrors() {
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":\"DONE\",\"reviewedBy\":\"admin-console\"}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isLenientlyEqualTo(
+					"{\"status\":400,\"errors\":{\"status\":\"must be one of PENDING, APPROVED, REJECTED\"}}");
+		then(controlMappingService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void putReviewWithoutStatusAndReviewerReturnsBadRequestWithTheErrors() {
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"reviewedBy\":\" \"}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isLenientlyEqualTo("{\"status\":400,\"errors\":{\"status\":\"must not be null\","
+					+ "\"reviewedBy\":\"must not be blank\"}}");
+		then(controlMappingService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void putReviewWithATooLongCommentReturnsBadRequestWithTheErrors() {
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":\"APPROVED\",\"reviewedBy\":\"admin-console\",\"comment\":\"" + "x".repeat(2001)
+					+ "\"}"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.isLenientlyEqualTo("{\"status\":400,\"errors\":{\"comment\":\"size must be between 0 and 2000\"}}");
+		then(controlMappingService).shouldHaveNoInteractions();
+	}
+
+	@Test
+	void putReviewWithMalformedJsonReturnsBadRequestWithoutErrors() {
+		assertThat(mvc.put()
+			.uri("/api/v1/control-mappings/{id}/review", ID)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"status\":"))
+			.hasStatus(HttpStatus.BAD_REQUEST)
+			.bodyJson()
+			.doesNotHavePath("$.errors");
+		then(controlMappingService).shouldHaveNoInteractions();
 	}
 
 }
